@@ -1,3 +1,4 @@
+import { apiFetch } from '../../api'
 import { useEffect, useState } from 'react'
 import { motion } from 'motion/react'
 import { ModuleLayout, StepCard } from '../../components/ModuleLayout'
@@ -41,7 +42,7 @@ export default function ModuleSpeculative() {
   const [running, setRunning] = useState(false)
 
   useEffect(() => {
-    fetch('/healthcare/api/v1/speculative/status')
+    apiFetch('/healthcare/api/v1/speculative/status')
       .then(resp => resp.json())
       .then(setStatus)
       .catch(() => setStatus(null))
@@ -51,7 +52,7 @@ export default function ModuleSpeculative() {
     setRunning(true)
     setResult(null)
     try {
-      const resp = await fetch('/healthcare/api/v1/speculative/run', {
+      const resp = await apiFetch('/healthcare/api/v1/speculative/run', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ task: 'summarization', text, max_tokens: 128 }),

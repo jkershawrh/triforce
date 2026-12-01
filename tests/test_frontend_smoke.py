@@ -95,7 +95,7 @@ class TestPipelineEndpoints:
         assert data["model"], "Empty model"
         assert data["accelerator"] in ("cpu", "gpu")
         assert data["inference_ms"] >= 0, f"Latency is negative: {data['inference_ms']}"
-        assert 0 < data["confidence"] <= 1, f"Confidence out of range: {data['confidence']}"
+        assert data["confidence"] is None or 0 <= data["confidence"] <= 1
 
     def test_pipeline_compare(self):
         """Act04 Efficiency — FP32 vs INT8 comparison."""

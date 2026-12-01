@@ -1,3 +1,4 @@
+import { apiFetch } from '../../api'
 import { useState } from 'react'
 import { motion } from 'motion/react'
 
@@ -12,7 +13,7 @@ export function Act04SidecarLive({ onComplete }: Props) {
     const prompt = 'Compressor B vibration X-axis 6.8mm/s (baseline 4.2), Y-axis 5.9mm/s (baseline 3.8), trending up 22% over 40 minutes. Is this an anomaly? Brief answer.'
     try {
       const start = Date.now()
-      const resp = await fetch('/bitnet/v1/chat/completions', {
+      const resp = await apiFetch('/litellm/v1/chat/completions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -22,6 +23,7 @@ export function Act04SidecarLive({ onComplete }: Props) {
         }),
       })
       const data = await resp.json()
+      if (!data.choices?.[0]?.message?.content) throw new Error('Empty inference response')
       setResult({
         content: data.choices?.[0]?.message?.content || '',
         ms: Date.now() - start,

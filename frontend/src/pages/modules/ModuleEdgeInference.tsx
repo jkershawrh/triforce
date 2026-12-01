@@ -1,7 +1,7 @@
+import { apiFetch } from '../../api'
 import { useState } from 'react'
 import { motion } from 'motion/react'
 import { ModuleLayout, StepCard } from '../../components/ModuleLayout'
-import { getConfig } from '../../config'
 
 export default function ModuleEdgeInference() {
   const [demoResult, setDemoResult] = useState<any>(null)
@@ -15,9 +15,9 @@ export default function ModuleEdgeInference() {
     setRunning(true)
     try {
       const start = Date.now()
-      const resp = await fetch('/litellm/v1/chat/completions', {
+      const resp = await apiFetch('/litellm/v1/chat/completions', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getConfig().litellmKey}` },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model: 'bitnet-2b4t',
           messages: [
@@ -48,9 +48,9 @@ export default function ModuleEdgeInference() {
     for (const model of ['bitnet-2b4t', 'granite-2b-cpu', 'granite-3-2-8b-instruct-cpu']) {
       try {
         const start = Date.now()
-        const resp = await fetch('/litellm/v1/chat/completions', {
+        const resp = await apiFetch('/litellm/v1/chat/completions', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getConfig().litellmKey}` },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             model,
             messages: [{ role: 'user', content: prompt }],

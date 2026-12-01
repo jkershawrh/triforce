@@ -14,6 +14,14 @@ import llm_client
 logger = logging.getLogger("triforce.benchmark")
 
 TASK_PROMPTS = {
+    "telco_anomaly": {
+        "system": "Analyze this network event. Classify as network_anomaly, capacity_warning, hardware_fault, interference, or routine, then explain the evidence and recommended action.",
+        "max_tokens": 200,
+    },
+    "energy_scada": {
+        "system": "Analyze this SCADA equipment alert. Identify anomalies relative to the stated baselines and recommend an action. Do not invent readings or diagnoses.",
+        "max_tokens": 200,
+    },
     "classification": {
         "system": "Classify this clinical document into exactly one category: discharge_summary, progress_note, lab_report, radiology_report, pathology_report, surgical_note, consultation, prescription. Respond with only the category name.",
         "max_tokens": 32,
@@ -51,7 +59,9 @@ async def run_single(model: str, task: str, text: str,
                      api_base: Optional[str] = None,
                      api_key: Optional[str] = None) -> dict:
     """Run a single model on a single task. Returns latency, output, tokens."""
-    task_config = TASK_PROMPTS.get(task, TASK_PROMPTS["classification"])
+    if task not in TASK_PROMPTS:
+        raise ValueError("Unsupported benchmark task")
+    task_config = TASK_PROMPTS[task]
     prompt = f"{task_config['system']}\n\n{text}"
     is_gpu = model in GPU_MODELS
 
@@ -105,7 +115,7 @@ async def run_comparison(task: str, text: str, models: list) -> dict:
         "task": task,
         "models_compared": len(models),
         "results": clean,
-        "fastest": clean[0] if clean else None,
+        "fastest": next((r for r in clean if not r.get("error")), None),
     }
 
 

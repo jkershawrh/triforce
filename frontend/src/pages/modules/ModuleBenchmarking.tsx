@@ -1,3 +1,4 @@
+import { apiFetch } from '../../api'
 import { useState, useEffect, useRef } from 'react'
 import { motion } from 'motion/react'
 import { ModuleLayout, StepCard, CpuGpuBadge } from '../../components/ModuleLayout'
@@ -67,7 +68,7 @@ export default function ModuleBenchmarking() {
     setDeepRunning(true)
     setDeepJob(null)
     try {
-      const resp = await fetch('/healthcare/api/v1/benchmark/guidellm', {
+      const resp = await apiFetch('/healthcare/api/v1/benchmark/guidellm', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ model: deepModel, rate_type: 'synchronous', max_requests: 10, max_seconds: 60 }),
@@ -76,7 +77,7 @@ export default function ModuleBenchmarking() {
       setDeepJob(data)
       if (pollRef.current) clearInterval(pollRef.current)
       pollRef.current = setInterval(async () => {
-        const r = await fetch(`/healthcare/api/v1/benchmark/guidellm/${data.job_id}`)
+        const r = await apiFetch(`/healthcare/api/v1/benchmark/guidellm/${data.job_id}`)
         const job = await r.json()
         setDeepJob(job)
         if (job.status === 'complete' || job.status === 'error') {
@@ -101,7 +102,7 @@ export default function ModuleBenchmarking() {
     setRunning(true)
     setResults(null)
     try {
-      const resp = await fetch('/healthcare/api/v1/benchmark/run', {
+      const resp = await apiFetch('/healthcare/api/v1/benchmark/run', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

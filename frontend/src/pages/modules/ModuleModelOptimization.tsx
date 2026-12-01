@@ -1,3 +1,4 @@
+import { apiFetch } from '../../api'
 import { useState } from 'react'
 import { motion } from 'motion/react'
 import { ModuleLayout, StepCard } from '../../components/ModuleLayout'
@@ -9,7 +10,7 @@ export default function ModuleModelOptimization() {
   const runCompare = async () => {
     setRunning(true); setCompareResult(null)
     try {
-      const resp = await fetch('/healthcare/api/v1/pipeline/compare', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      const resp = await apiFetch('/healthcare/api/v1/pipeline/compare', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: 'DISCHARGE SUMMARY: 72-year-old male with Type 2 Diabetes on Metformin 500mg and Lisinopril 10mg. Recent STEMI with PCI to RCA. Aspirin 81mg and Clopidogrel 75mg.',
           classify_model: 'granite-2b-int8', ner_model: 'granite-2b-int8', summarize_model: 'granite-2b-int8',
           baseline_classify_model: 'granite-2b-cpu', baseline_ner_model: 'granite-2b-cpu', baseline_summarize_model: 'granite-2b-cpu' }) })

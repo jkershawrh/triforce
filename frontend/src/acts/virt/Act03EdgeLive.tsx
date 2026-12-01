@@ -1,3 +1,4 @@
+import { apiFetch } from '../../api'
 import { useState } from 'react'
 import { motion } from 'motion/react'
 
@@ -23,7 +24,7 @@ export function Act03EdgeLive({ onComplete }: Props) {
 
     try {
       const start = Date.now()
-      const resp = await fetch('/bitnet/v1/chat/completions', {
+      const resp = await apiFetch('/bitnet/v1/chat/completions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

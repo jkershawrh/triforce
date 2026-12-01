@@ -53,7 +53,7 @@ class ClassifyRequest(BaseModel):
 
 class ClassifyResponse(BaseModel):
     classification: DocumentType
-    confidence: float = Field(ge=0, le=1)
+    confidence: Optional[float] = Field(None, ge=0, le=1)
     model: str
     accelerator: str = "cpu"
     inference_ms: int = Field(ge=0)

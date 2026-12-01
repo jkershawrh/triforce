@@ -1,3 +1,4 @@
+import { apiFetch } from '../../api'
 import { useState } from 'react'
 import { motion } from 'motion/react'
 import { ModuleLayout, StepCard } from '../../components/ModuleLayout'
@@ -20,7 +21,7 @@ export default function ModuleSemanticRouting() {
 
   const classify = async (text: string) => {
     try {
-      const resp = await fetch('/router/classify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) })
+      const resp = await apiFetch('/router/classify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) })
       return await resp.json()
     } catch { return { route: 'error', model: 'unavailable', confidence: 0, latency_ms: 0, method: 'error', hardware: 'unknown', scores: {} } }
   }

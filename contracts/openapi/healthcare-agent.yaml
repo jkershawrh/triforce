@@ -16,10 +16,35 @@ servers:
     description: Local development
 
 paths:
+  /ready:
+    get:
+      operationId: readiness
+      summary: Check database, Kafka subscription, and MAAS authentication
+      responses:
+        "200":
+          description: Required dependencies are available
+        "503":
+          description: One or more dependencies are unavailable
+  /api/v1/capabilities:
+    get:
+      operationId: capabilities
+      summary: Deployment capabilities; false means the variant is unavailable
+      responses:
+        "200":
+          description: Enabled confidential and virtualization workloads
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [secure, virt, version]
+                properties:
+                  secure: {type: boolean}
+                  virt: {type: boolean}
+                  version: {type: string}
   /health:
     get:
       operationId: healthCheck
-      summary: Service health check
+      summary: Process liveness (use /ready for dependency readiness)
       tags: [infrastructure]
       responses:
         "200":
@@ -73,6 +98,8 @@ paths:
             schema:
               $ref: "#/components/schemas/ClassifyRequest"
       responses:
+        "502":
+          description: Upstream inference failed; no completed analysis is returned
         "200":
           description: Classification result
           content:
@@ -92,6 +119,8 @@ paths:
             schema:
               $ref: "#/components/schemas/ExtractEntitiesRequest"
       responses:
+        "502":
+          description: Upstream inference failed; no completed analysis is returned
         "200":
           description: Extracted entities
           content:
@@ -111,6 +140,8 @@ paths:
             schema:
               $ref: "#/components/schemas/SummarizeRequest"
       responses:
+        "502":
+          description: Upstream inference failed; no completed analysis is returned
         "200":
           description: Summary result
           content:
@@ -175,6 +206,8 @@ paths:
             schema:
               $ref: "#/components/schemas/PipelineRequest"
       responses:
+        "502":
+          description: Upstream inference failed; no completed analysis is returned
         "200":
           description: Pipeline result
           content:
@@ -347,7 +380,8 @@ components:
             - prescription
             - unknown
         confidence:
-          type: number
+          type: [number, "null"]
+          description: Null when the classifier does not supply calibrated confidence
           minimum: 0
           maximum: 1
         model:

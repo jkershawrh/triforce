@@ -1,4 +1,4 @@
-FROM golang:1.22-bookworm AS builder
+FROM --platform=linux/amd64 golang:1.22-bookworm AS builder
 
 WORKDIR /app
 COPY go.mod go.sum* ./
@@ -7,7 +7,7 @@ COPY cmd/ cmd/
 COPY internal/ internal/
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o orchestrator ./cmd/orchestrator
 
-FROM registry.access.redhat.com/ubi9/ubi-minimal:9.4
+FROM --platform=linux/amd64 registry.access.redhat.com/ubi9/ubi-minimal:9.4
 
 COPY --from=builder /app/orchestrator /usr/local/bin/orchestrator
 

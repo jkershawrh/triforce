@@ -47,7 +47,7 @@ function RoutingNode({ data }: NodeProps<Node<RoutingNodeData>>) {
         <div style={{ fontSize: 11, fontWeight: 700, color: isActive ? style.border : '#555' }}>{data.label}</div>
         {data.confidence !== undefined && (
           <div style={{ fontSize: 10, color: '#888', fontFamily: 'Red Hat Mono, monospace', marginTop: 2 }}>
-            {(data.confidence * 100).toFixed(0)}% confidence
+            {(data.confidence == null ? 'unavailable' : (data.confidence * 100).toFixed(0))}% confidence
           </div>
         )}
         {data.latencyMs !== undefined && data.latencyMs > 0 && (

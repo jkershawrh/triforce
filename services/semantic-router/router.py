@@ -249,7 +249,7 @@ async def list_routes():
 
 
 @app.post("/classify")
-async def classify(request: dict):
+def classify(request: dict):
     text = request.get("text", "")
     if not text:
         return {"error": "text is required"}
@@ -257,12 +257,12 @@ async def classify(request: dict):
 
 
 @app.post("/route")
-async def route(request: dict):
-    return await classify(request)
+def route(request: dict):
+    return classify(request)
 
 
 @app.post("/classify/batch")
-async def classify_batch(request: dict):
+def classify_batch(request: dict):
     texts = request.get("texts", [])
     return {"results": [classify_request(t) for t in texts]}
 

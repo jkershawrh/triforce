@@ -11,9 +11,10 @@ import logging
 import os
 import uuid
 from contextlib import asynccontextmanager
+from contextlib import suppress
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 
 import config
@@ -29,7 +30,7 @@ healthcare_graph = None
 SERVICE_PORT = int(os.environ.get("SERVICE_PORT", "8081"))
 
 
-async def run_graph(text: str, patient_id: str = None, skip_cache: bool = False) -> dict:
+async def run_graph(text: str, patient_id: str = None, skip_cache: bool = False, **model_overrides) -> dict:
     """Execute the full LangGraph pipeline on a clinical text."""
     global healthcare_graph
     if healthcare_graph is None:
@@ -46,6 +47,7 @@ async def run_graph(text: str, patient_id: str = None, skip_cache: bool = False)
         "summary": None,
         "inference_log": [],
         "skip_cache": skip_cache,
+        **model_overrides,
     })
 
     for entry in result.get("inference_log", []):
@@ -86,20 +88,73 @@ async def lifespan(app):
     logger.info("LangGraph healthcare pipeline compiled")
 
     kafka_servers = os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "")
+    kafka_task = None
     if kafka_servers:
         from kafka_consumer import HealthcareKafkaPipeline
         kafka_pipeline = HealthcareKafkaPipeline(graph_fn=run_graph)
-        asyncio.create_task(kafka_pipeline.run())
+        kafka_task = asyncio.create_task(kafka_pipeline.run())
         logger.info("Kafka pipeline started")
 
     yield
 
     if kafka_pipeline:
         await kafka_pipeline.stop()
+    if kafka_task:
+        kafka_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await kafka_task
     await db.close_pool()
 
 
 app = FastAPI(title="Triforce Healthcare Agent", version=config.TRIFORCE_VERSION, lifespan=lifespan)
+
+
+from graph import InferenceError
+
+
+@app.exception_handler(InferenceError)
+async def inference_error_handler(request, exc):
+    logger.warning("Inference failed: %s", exc)
+    return JSONResponse(status_code=502, content={"detail": str(exc)})
+
+
+@app.get("/ready")
+async def readiness():
+    import httpx
+    dependencies = {"postgres": "down", "kafka": "down", "litellm": "down"}
+    try:
+        if db._pool:
+            await db._pool.fetchval("SELECT COUNT(*) FROM inference_log")
+            dependencies["postgres"] = "up"
+    except Exception:
+        pass
+    if kafka_pipeline and kafka_pipeline._running:
+        topics = await kafka_pipeline.consumer.topics()
+        if "healthcare.patients.synthetic" in topics and kafka_pipeline.consumer.partitions_for_topic("healthcare.patients.synthetic"):
+            dependencies["kafka"] = "up"
+    try:
+        async with httpx.AsyncClient(timeout=5) as client:
+            response = await client.get(config.LITELLM_API_BASE.rstrip("/") + "/v1/models",
+                headers={"Authorization": "Bearer " + config.LITELLM_API_KEY})
+            if response.status_code == 200:
+                dependencies["litellm"] = "up"
+    except Exception:
+        pass
+    healthy = all(v == "up" for v in dependencies.values())
+    return JSONResponse(status_code=200 if healthy else 503, content={
+        "status": "healthy" if healthy else "degraded",
+        "dependencies": dependencies,
+    })
+
+
+@app.get("/api/v1/capabilities")
+async def capabilities():
+    # These flags are set by Helm only when the corresponding workloads are enabled.
+    return {
+        "secure": os.environ.get("CONFIDENTIAL_ENABLED", "false").lower() == "true",
+        "virt": os.environ.get("VIRTUALIZATION_ENABLED", "false").lower() == "true",
+        "version": config.TRIFORCE_VERSION,
+    }
 
 
 # --- Health ---
@@ -125,7 +180,7 @@ async def a2a_endpoint(request: models.JsonRpcRequest):
         message = params.get("message", {})
         parts = message.get("parts", [])
         text = parts[0].get("text", "") if parts else ""
-
+        task_state = "completed"
         try:
             result = await run_graph(text, patient_id=task_id)
             artifacts = []
@@ -160,6 +215,7 @@ async def a2a_endpoint(request: models.JsonRpcRequest):
 
         except Exception as e:
             logger.error("A2A task %s failed: %s", task_id, e)
+            task_state = "failed"
             artifacts = [models.Artifact(parts=[models.Part(text=f"Error: {e}")])]
 
         return models.JsonRpcResponse(
@@ -167,7 +223,7 @@ async def a2a_endpoint(request: models.JsonRpcRequest):
             result=models.Task(
                 id=task_id,
                 contextId=str(uuid.uuid4()),
-                status=models.TaskStatus(state="completed"),
+                status=models.TaskStatus(state=task_state),
                 artifacts=artifacts,
             ),
         )
@@ -241,7 +297,7 @@ async def classify_document(req: models.ClassifyRequest):
 
     return models.ClassifyResponse(
         classification=models.DocumentType(result.get("classification", "unknown")),
-        confidence=0.85,
+        confidence=None,
         model=_model_for_node(result, "classify"),
         accelerator=_hardware_for_node(result, "classify"),
         inference_ms=total_ms,
@@ -281,19 +337,11 @@ async def _run_pipeline_with_models(text: str, patient_id: str = None,
                                      summarize_model: str = None,
                                      skip_cache: bool = False) -> models.PipelineResponse:
     """Run pipeline with optional model overrides."""
-    import graph as g
-    saved = (g.CLASSIFY_MODEL, g.NER_MODEL, g.SUMMARIZE_MODEL)
-    try:
-        if classify_model:
-            g.CLASSIFY_MODEL = classify_model
-        if ner_model:
-            g.NER_MODEL = ner_model
-        if summarize_model:
-            g.SUMMARIZE_MODEL = summarize_model
-
-        result = await run_graph(text, patient_id=patient_id, skip_cache=skip_cache)
-    finally:
-        g.CLASSIFY_MODEL, g.NER_MODEL, g.SUMMARIZE_MODEL = saved
+    result = await run_graph(
+        text, patient_id=patient_id, skip_cache=skip_cache,
+        classify_model=classify_model, ner_model=ner_model,
+        summarize_model=summarize_model,
+    )
 
     inference_log = result.get("inference_log", [])
     total_ms = sum(e.get("latency_ms", 0) for e in inference_log)
@@ -389,7 +437,9 @@ async def benchmark_run(req: dict):
     text = req.get("text", "")
     models = req.get("models", ["granite-2b-cpu"])
     if not text:
-        return {"error": "text is required"}
+        raise HTTPException(422, "text is required")
+    if task not in benchmark.TASK_PROMPTS:
+        raise HTTPException(422, "Unsupported benchmark task")
     return await benchmark.run_comparison(task, text, models)
 
 
@@ -404,7 +454,7 @@ async def speculative_run(req: dict):
     import speculative
     text = req.get("text", "")
     if not text:
-        return {"error": "text is required"}
+        raise HTTPException(422, "text is required")
     return await speculative.run(
         text=text,
         task=req.get("task", "summarization"),

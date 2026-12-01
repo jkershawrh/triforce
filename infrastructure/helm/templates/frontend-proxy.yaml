@@ -1,0 +1,37 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: frontend-proxy-config
+  namespace: {{ .Release.Namespace }}
+type: Opaque
+stringData:
+  triforce.conf: |
+    resolver 172.30.0.10 valid=10s ipv6=off;
+    {{- range list "healthcare" "finserv" "orchestrator" "mcp-gateway" "router" "bitnet" "litellm" }}
+    {{- $service := . }}
+    {{- $port := 8081 }}
+    {{- if eq . "healthcare" }}{{ $service = "healthcare-agent" }}{{ end }}
+    {{- if eq . "finserv" }}{{ $service = "finserv-agent" }}{{ $port = 8082 }}{{ end }}
+    {{- if eq . "orchestrator" }}{{ $port = 8083 }}{{ end }}
+    {{- if eq . "mcp-gateway" }}{{ $port = 8091 }}{{ end }}
+    {{- if eq . "router" }}{{ $service = "semantic-router" }}{{ $port = 8094 }}{{ end }}
+    {{- if eq . "bitnet" }}{{ $service = "edge-agent" }}{{ $port = 8080 }}{{ end }}
+    {{- if eq . "litellm" }}{{ $port = 4000 }}{{ end }}
+    location /{{ . }}/ {
+        set $backend "http://{{ $service }}.{{ $.Release.Namespace }}.svc.cluster.local:{{ $port }}";
+        rewrite ^/{{ . }}/(.*) /$1 break;
+        proxy_pass $backend;
+        proxy_set_header Host $host;
+        {{- if eq . "litellm" }}
+        proxy_set_header Authorization "Bearer {{ include "triforce.proxyMasterKey" $ }}";
+        {{- end }}
+        proxy_read_timeout 180s;
+    }
+    {{- end }}
+    location / {
+        add_header Cache-Control "no-cache, no-store, must-revalidate" always;
+        try_files $uri $uri/ /index.html;
+    }
+    location = /index.html {
+        add_header Cache-Control "no-cache, no-store, must-revalidate" always;
+    }

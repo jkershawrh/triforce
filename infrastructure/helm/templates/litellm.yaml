@@ -1,0 +1,102 @@
+{{- if .Values.litellm.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: litellm-config
+  namespace: {{ .Release.Namespace }}
+data:
+  config.yaml: |
+    model_list:
+      {{- range list "granite-4-0-h-tiny-cpu" "granite-2b-cpu" "qwen25-3b-cpu" "phi3-mini-cpu" "granite-3-2-8b-instruct-cpu" }}
+      - model_name: {{ . }}
+        litellm_params:
+          model: openai/{{ . }}
+          api_base: os.environ/MAAS_API_BASE
+          api_key: os.environ/MAAS_API_KEY
+      {{- end }}
+      {{- if .Values.modules.heterogeneous.enabled }}
+      {{- range list "granite-3-2-8b-instruct" "qwen3-14b" "gpt-oss-20b" "gpt-oss-120b" }}
+      - model_name: {{ . }}
+        litellm_params:
+          model: openai/{{ . }}
+          api_base: os.environ/GPU_API_BASE
+          api_key: os.environ/GPU_API_KEY
+      {{- end }}
+      {{- end }}
+      {{- if .Values.modules.edge.enabled }}
+      - model_name: bitnet-2b4t
+        litellm_params:
+          model: openai/bitnet-2b4t
+          api_base: http://edge-agent.{{ .Release.Namespace }}.svc.cluster.local:8080/v1
+          api_key: unused
+      {{- end }}
+    litellm_settings:
+      drop_params: true
+      request_timeout: 90
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: litellm
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: litellm}
+  template:
+    metadata:
+      labels: {app: litellm}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/secrets.yaml") . | sha256sum }}
+    spec:
+      containers:
+        - name: proxy
+          image: {{ .Values.litellm.image }}
+          args: ["--config", "/app/config/config.yaml", "--port", "4000", "--host", "0.0.0.0"]
+          ports:
+            - containerPort: 4000
+          env:
+            - name: LITELLM_MASTER_KEY
+              valueFrom:
+                secretKeyRef: {name: triforce-secrets, key: litellm-master-key}
+            - name: HOME
+              value: /tmp
+            - name: MAAS_API_BASE
+              value: {{ printf "%s/v1" (trimSuffix "/" .Values.litellm.apiBase) | quote }}
+            - name: MAAS_API_KEY
+              valueFrom:
+                secretKeyRef: {name: triforce-secrets, key: litellm-api-key}
+            {{- if .Values.modules.heterogeneous.enabled }}
+            - name: GPU_API_BASE
+              value: {{ printf "%s/v1" (trimSuffix "/" (.Values.modules.heterogeneous.gpuApiBase | default .Values.litellm.apiBase)) | quote }}
+            - name: GPU_API_KEY
+              valueFrom:
+                secretKeyRef: {name: triforce-secrets, key: gpu-api-key}
+            {{- end }}
+          volumeMounts:
+            - {name: config, mountPath: /app/config, readOnly: true}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "1", memory: 1Gi}
+          readinessProbe:
+            httpGet: {path: /health/liveliness, port: 4000}
+            initialDelaySeconds: 15
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: {path: /health/liveliness, port: 4000}
+            initialDelaySeconds: 90
+            timeoutSeconds: 5
+      volumes:
+        - name: config
+          configMap: {name: litellm-config}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: litellm
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector: {app: litellm}
+  ports:
+    - {name: http, port: 4000, targetPort: 4000}
+{{- end }}

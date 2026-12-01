@@ -1,3 +1,4 @@
+import { apiFetch } from '../../api'
 import { useState } from 'react'
 import { motion } from 'motion/react'
 import { ModuleLayout, StepCard } from '../../components/ModuleLayout'
@@ -24,7 +25,7 @@ export default function ModuleBatchProcessing() {
     const r: BatchResult[] = []
     for (let i = 0; i < SAMPLE_TEXTS.length; i++) {
       try {
-        const resp = await fetch('/healthcare/api/v1/pipeline', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: SAMPLE_TEXTS[i] , skip_cache: true}) })
+        const resp = await apiFetch('/healthcare/api/v1/pipeline', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: SAMPLE_TEXTS[i] , skip_cache: true}) })
         const data = await resp.json()
         r.push({ index: i, classification: data.classification, entities: data.entities?.length || 0, total_ms: data.total_ms })
         setResults([...r])
@@ -39,7 +40,7 @@ export default function ModuleBatchProcessing() {
     const start = performance.now()
     try {
       const promises = SAMPLE_TEXTS.map(text =>
-        fetch('/healthcare/api/v1/pipeline', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }).then(r => r.json())
+        apiFetch('/healthcare/api/v1/pipeline', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }).then(r => r.json())
       )
       const data = await Promise.all(promises)
       setResults(data.map((d: any, i: number) => ({ index: i, classification: d.classification, entities: d.entities?.length || 0, total_ms: d.total_ms })))

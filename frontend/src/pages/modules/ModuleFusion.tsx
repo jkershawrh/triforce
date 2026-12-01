@@ -1,3 +1,4 @@
+import { apiFetch } from '../../api'
 import { useState } from 'react'
 import { motion } from 'motion/react'
 import { ModuleLayout, StepCard } from '../../components/ModuleLayout'
@@ -31,7 +32,7 @@ export default function ModuleFusion() {
     setRunning(true)
     setResult(null)
     try {
-      const resp = await fetch('/healthcare/api/v1/fusion', {
+      const resp = await apiFetch('/healthcare/api/v1/fusion', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ task: SCENARIOS[selectedScenario].id, prompt: activePrompt }),
@@ -47,7 +48,7 @@ export default function ModuleFusion() {
     setRunningSingle(true)
     setSingleResult(null)
     try {
-      const resp = await fetch('/healthcare/api/v1/benchmark/run', {
+      const resp = await apiFetch('/healthcare/api/v1/benchmark/run', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ task: SCENARIOS[selectedScenario].id, text: activePrompt, models: ['granite-2b-cpu'] }),

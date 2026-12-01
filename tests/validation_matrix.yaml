@@ -1,4 +1,24 @@
 stages:
+  deployment_route_smoke:
+    description: "Run scripts/verify-live.py FRONTEND_ROUTE --kafka against the deployment being released"
+    threshold: 100
+    criteria:
+      complete_pipeline:
+        description: "Real clinical classification, entities, summary, and persisted inference statistics"
+        points: 25
+        required: true
+      authenticated_models:
+        description: "CPU and GPU inference, Telco-specific analysis, and financial scoring succeed"
+        points: 25
+        required: true
+      edge_and_events:
+        description: "BitNet direct and LiteLLM calls plus a real Kafka patient input/output workflow"
+        points: 25
+        required: true
+      truthful_failure_and_capabilities:
+        description: "Upstream failure returns 502 and deployment capability flags are explicit"
+        points: 25
+        required: true
   stage_0_contracts:
     description: "All API contracts defined and parseable"
     threshold: 100

@@ -74,6 +74,11 @@ CREATE TABLE IF NOT EXISTS classification_cache (
 );
 
 -- Indexes for common query patterns
+-- Upgrade databases created by older demo images without dropping existing rows.
+ALTER TABLE inference_log ADD COLUMN IF NOT EXISTS agent_name TEXT;
+ALTER TABLE inference_log ADD COLUMN IF NOT EXISTS input_tokens INTEGER DEFAULT 0;
+ALTER TABLE inference_log ADD COLUMN IF NOT EXISTS output_tokens INTEGER DEFAULT 0;
+ALTER TABLE inference_log ADD COLUMN IF NOT EXISTS cost_estimate NUMERIC(10,6);
 CREATE INDEX IF NOT EXISTS idx_inference_log_agent_created
     ON inference_log (agent_name, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_inference_log_model_created

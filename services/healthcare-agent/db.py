@@ -24,9 +24,38 @@ async def init_pool():
     )
     try:
         _pool = await asyncpg.create_pool(dsn, min_size=1, max_size=5, command_timeout=10)
+        async with _pool.acquire() as connection:
+            async with connection.transaction():
+                # Both replicas may start together. Keep migration atomic and serialized.
+                await connection.execute("SELECT pg_advisory_xact_lock(781203)")
+                await connection.execute("""
+                    CREATE TABLE IF NOT EXISTS inference_log (
+                        id BIGSERIAL PRIMARY KEY, agent_name TEXT, model TEXT,
+                        task_type TEXT, latency_ms DOUBLE PRECISION,
+                        accelerator TEXT DEFAULT 'cpu', input_tokens INTEGER DEFAULT 0,
+                        output_tokens INTEGER DEFAULT 0, kv_cache_hit BOOLEAN DEFAULT false,
+                        created_at TIMESTAMPTZ DEFAULT now());
+                    ALTER TABLE inference_log ADD COLUMN IF NOT EXISTS agent_name TEXT;
+                    ALTER TABLE inference_log ADD COLUMN IF NOT EXISTS input_tokens INTEGER DEFAULT 0;
+                    ALTER TABLE inference_log ADD COLUMN IF NOT EXISTS output_tokens INTEGER DEFAULT 0;
+                    ALTER TABLE inference_log ADD COLUMN IF NOT EXISTS cost_estimate NUMERIC(10,6);
+                    CREATE INDEX IF NOT EXISTS idx_inference_log_agent_created
+                        ON inference_log (agent_name, created_at DESC);
+                    CREATE TABLE IF NOT EXISTS classification_cache (
+                        text_hash TEXT PRIMARY KEY, classification TEXT NOT NULL,
+                        confidence FLOAT DEFAULT 1.0, hit_count INTEGER DEFAULT 0,
+                        created_at TIMESTAMPTZ DEFAULT now(), updated_at TIMESTAMPTZ DEFAULT now());
+                    CREATE TABLE IF NOT EXISTS applied_migrations (
+                        name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ DEFAULT now());
+                    INSERT INTO applied_migrations(name) VALUES ('002_inference_log_columns')
+                        ON CONFLICT DO NOTHING;
+                """)
         logger.info("PostgreSQL pool initialized")
     except Exception as e:
         logger.warning("PostgreSQL connection failed: %s", e)
+        if _pool:
+            await _pool.close()
+            _pool = None
 
 
 async def close_pool():

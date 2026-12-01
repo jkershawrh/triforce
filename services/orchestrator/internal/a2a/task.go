@@ -33,10 +33,10 @@ type Part struct {
 }
 
 type JsonRpcResponse struct {
-	Jsonrpc string     `json:"jsonrpc"`
-	ID      string     `json:"id"`
+	Jsonrpc string      `json:"jsonrpc"`
+	ID      string      `json:"id"`
 	Result  *TaskResult `json:"result,omitempty"`
-	Error   *RpcError  `json:"error,omitempty"`
+	Error   *RpcError   `json:"error,omitempty"`
 }
 
 type TaskResult struct {
@@ -84,7 +84,10 @@ func (c *Client) SendTask(agentURL, taskID, text string) (*TaskResult, int, erro
 	}
 
 	start := time.Now()
-	resp, err := c.http.Post(fmt.Sprintf("%s/a2a", agentURL), "application/json", bytes.NewReader(body))
+	// Discovery is quick; a full inference task may need much longer.
+	taskClient := *c.http
+	taskClient.Timeout = 120 * time.Second
+	resp, err := taskClient.Post(fmt.Sprintf("%s/a2a", agentURL), "application/json", bytes.NewReader(body))
 	if err != nil {
 		return nil, 0, fmt.Errorf("send task to %s: %w", agentURL, err)
 	}
@@ -102,6 +105,9 @@ func (c *Client) SendTask(agentURL, taskID, text string) (*TaskResult, int, erro
 
 	if rpcResp.Error != nil {
 		return nil, latencyMs, fmt.Errorf("agent error %d: %s", rpcResp.Error.Code, rpcResp.Error.Message)
+	}
+	if rpcResp.Result == nil || rpcResp.Result.Status.State != "completed" {
+		return nil, latencyMs, fmt.Errorf("agent task did not complete successfully")
 	}
 
 	return rpcResp.Result, latencyMs, nil

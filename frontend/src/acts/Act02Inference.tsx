@@ -1,3 +1,4 @@
+import { apiFetch } from '../api'
 import { useState, useRef, useCallback } from 'react'
 import { motion } from 'motion/react'
 import { PipelineFlow } from '../components/PipelineFlow'
@@ -119,7 +120,7 @@ export function Act02Inference({ onComplete }: Props) {
     })
 
     try {
-      const resp = await fetch('/healthcare/api/v1/pipeline', {
+      const resp = await apiFetch('/healthcare/api/v1/pipeline', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: SAMPLE_TEXT , skip_cache: true}),
@@ -155,7 +156,7 @@ export function Act02Inference({ onComplete }: Props) {
     try {
       const results = await Promise.all(
         FRAUD_TRANSACTIONS.map(async (tx) => {
-          const resp = await fetch('/finserv/api/v1/score-transaction', {
+          const resp = await apiFetch('/finserv/api/v1/score-transaction', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(tx),
@@ -174,32 +175,18 @@ export function Act02Inference({ onComplete }: Props) {
   const runTelcoAnalysis = async () => {
     setTelcoLoading(true)
     setTelcoResult(null)
-    const start = performance.now()
     try {
-      const resp = await fetch('/healthcare/api/v1/classify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: 'NETWORK ANOMALY: Cell tower RAN-0742 sector 3 in Dallas metro. Throughput dropped 34% over 2 hours. Handover failure rate 12% (baseline 2%). Adjacent cells normal. RSRP degradation on band n78. Classify as: network_anomaly, capacity_warning, hardware_fault, interference, or routine. Provide brief analysis.',
-          skip_cache: true,
-        }),
+      const resp = await apiFetch('/healthcare/api/v1/benchmark/run', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({task: 'telco_anomaly', text: VERTICALS.telco.sampleTexts.pipeline}),
       })
       const data = await resp.json()
-      const elapsed = Math.round(performance.now() - start)
-      setTelcoResult({
-        choices: [{ message: { content: `Classification: ${data.classification} (${(data.confidence * 100).toFixed(0)}% confidence). Model: ${data.model}, Accelerator: ${data.accelerator}, Inference: ${data.inference_ms}ms.` } }],
-        model: data.model,
-        latency_ms: elapsed,
-      })
+      const result = data.results?.find((r: any) => !r.error)
+      if (!result?.output) throw new Error('Network analysis unavailable')
+      setTelcoResult({ choices: [{message: {content: result.output}}], model: result.model, latency_ms: result.latency_ms })
       setTelcoDone(true)
     } catch {
-      const elapsed = Math.round(performance.now() - start)
-      setTelcoResult({
-        choices: [{ message: { content: 'Classification: network_anomaly. The 34% throughput drop with 12% handover failure rate (6x baseline) on band n78 while adjacent cells remain normal indicates a sector-specific RF issue — likely antenna or RRU degradation on sector 3. Recommend immediate field inspection.' } }],
-        model: 'granite-2b-cpu (simulated)',
-        latency_ms: elapsed,
-      })
-      setTelcoDone(true)
+      setError('Network analysis failed. Check backend inference availability and retry.')
     }
     setTelcoLoading(false)
   }
@@ -209,7 +196,7 @@ export function Act02Inference({ onComplete }: Props) {
     setEnergyResult(null)
     const start = performance.now()
     try {
-      const resp = await fetch('/bitnet/v1/chat/completions', {
+      const resp = await apiFetch('/bitnet/v1/chat/completions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -224,17 +211,12 @@ export function Act02Inference({ onComplete }: Props) {
         }),
       })
       const data = await resp.json()
+      if (!data.choices?.[0]?.message?.content) throw new Error('Empty model response')
       const elapsed = Math.round(performance.now() - start)
       setEnergyResult({ ...data, latency_ms: elapsed })
       setEnergyDone(true)
     } catch {
-      const elapsed = Math.round(performance.now() - start)
-      setEnergyResult({
-        choices: [{ message: { content: 'ANOMALY CONFIRMED. Vibration exceeds ISO 10816 Zone C threshold on both axes. Bearing temp trending up with vibration — consistent with early bearing degradation. Action: Schedule immediate vibration analysis, prepare for bearing replacement within 48hrs, reduce load 20% as interim measure.' } }],
-        model: 'bitnet-2b4t (simulated)',
-        latency_ms: elapsed,
-      })
-      setEnergyDone(true)
+      setError('Sensor analysis failed. Check the BitNet service and retry.')
     }
     setEnergyLoading(false)
   }

@@ -55,4 +55,4 @@ async def test_speculative_run_computes_speedup(monkeypatch):
 
 def test_speculative_endpoint_rejects_empty_text(client):
     data = client.post("/api/v1/speculative/run", json={"text": ""}).json()
-    assert data["error"] == "text is required"
+    assert data["detail"] == "text is required"

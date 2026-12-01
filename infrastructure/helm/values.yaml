@@ -50,6 +50,7 @@ postgres:
 
 kafka:
   enabled: true
+  storage: 10Gi
   image: docker.io/redpandadata/redpanda:v24.3.1
   resources:
     requests:
@@ -76,6 +77,8 @@ semanticRouter:
   complexModel: qwen25-3b-cpu
 
 litellm:
+  enabled: true
+  image: ghcr.io/berriai/litellm:main-stable
   apiBase: ""
   apiKey: ""
 

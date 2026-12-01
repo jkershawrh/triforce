@@ -1,3 +1,4 @@
+import { apiFetch } from '../../api'
 import { useState } from 'react'
 import { motion } from 'motion/react'
 import { ModuleLayout, StepCard, CpuGpuBadge } from '../../components/ModuleLayout'
@@ -37,7 +38,7 @@ export default function ModulePipeline() {
     })
 
     try {
-      const resp = await fetch('/healthcare/api/v1/pipeline', {
+      const resp = await apiFetch('/healthcare/api/v1/pipeline', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: activeText , skip_cache: true}),

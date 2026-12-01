@@ -1,3 +1,4 @@
+import { apiFetch } from '../../api'
 import { useState, useRef, useCallback } from 'react'
 import { motion } from 'motion/react'
 import { PipelineAnimation, type PipelineNode } from '../../components/PipelineAnimation'
@@ -83,7 +84,7 @@ export function Act04ConfidentialInference({ onComplete }: Props) {
     })
 
     try {
-      const resp = await fetch('/healthcare/api/v1/pipeline', {
+      const resp = await apiFetch('/healthcare/api/v1/pipeline', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: SAMPLE_TEXT , skip_cache: true}),

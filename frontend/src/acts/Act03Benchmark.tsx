@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { apiFetch } from '../api'
+import { useState, useEffect } from 'react'
 import { motion } from 'motion/react'
 
 interface Props { onComplete?: () => void }
@@ -11,10 +12,6 @@ const TASKS = [
   { id: 'telco_anomaly', label: '📡 Network Anomaly', text: 'Cell tower RAN-0742 sector 3: throughput dropped 34% over 2 hours, handover failure rate 12% (baseline 2%), adjacent cells normal, RSRP degradation on band n78. Classify as network_anomaly, capacity_warning, hardware_fault, interference, or routine.' },
   { id: 'energy_scada', label: '⚡ SCADA Alert', text: 'Compressor Station B: vibration X-axis 6.8mm/s (baseline 4.2, +62%), Y-axis 5.9mm/s (baseline 3.8, +55%), bearing temperature 192°F (baseline 185°F), pressure 1200psi (normal). Trend increasing 40 min. Is this an anomaly? Recommended action?' },
 ]
-
-const CPU_MODELS = ['granite-2b-cpu', 'qwen25-3b-cpu', 'granite-3-2-8b-instruct-cpu']
-const GPU_MODELS = ['granite-3-2-8b-instruct']
-const MODELS = [...CPU_MODELS, ...GPU_MODELS]
 
 interface BenchmarkResult {
   model: string
@@ -31,7 +28,7 @@ function hardwareColor(hw: string) {
   return hw === 'gpu' ? 'var(--gpu-amber)' : 'var(--intel-cyan)'
 }
 
-function getInsight(task: string, results: BenchmarkResult[]): string {
+function getInsight( results: BenchmarkResult[]): string {
   const valid = results.filter(r => !r.error)
   if (valid.length < 2) return ''
   const cpuResults = valid.filter(r => r.hardware === 'cpu')
@@ -42,14 +39,19 @@ function getInsight(task: string, results: BenchmarkResult[]): string {
   }
   const cpuBest = cpuResults[0]
   const gpuBest = gpuResults[0]
+  if (!cpuBest.latency_ms || !gpuBest.latency_ms) return 'Compare the measured outputs before assessing quality.'
   const speedup = (cpuBest.latency_ms / gpuBest.latency_ms).toFixed(1)
-  if (task === 'classification') return `Classification: all models correct. Gaudi is ${speedup}x faster but CPU is fine at $0.`
-  if (task === 'ner') return `NER: Gaudi is ${speedup}x faster. Gaudi models extract dosages (500mg, 10mg) that CPU models miss.`
-  if (task === 'summarization') return `Summarization: Gaudi is ${speedup}x faster with more detailed output. Worth the cost for real-time use.`
-  return `Gaudi is ${speedup}x faster. CPU at $0 vs GPU at $/token — the tradeoff depends on your volume.`
+  return `Measured CPU/GPU latency ratio: ${speedup}x. Review model outputs to assess quality; latency alone does not establish correctness.`
 }
 
 export function Act03Benchmark({ onComplete }: Props) {
+  const [models, setModels] = useState<string[]>([])
+  useEffect(() => {
+    apiFetch('/healthcare/api/v1/benchmark/models').then(r => r.json()).then(data => {
+      // Compare a small CPU and GPU roster supplied by this deployment.
+      setModels([...(data.cpu_models || []).slice(0, 2), ...(data.gpu_models || []).slice(0, 1)].map(m => m.model))
+    }).catch(() => setModels([]))
+  }, [])
   const [selectedTask, setSelectedTask] = useState(0)
   const [results, setResults] = useState<BenchmarkResult[] | null>(null)
   const [running, setRunning] = useState(false)
@@ -59,10 +61,10 @@ export function Act03Benchmark({ onComplete }: Props) {
     setResults(null)
     const task = TASKS[selectedTask]
     try {
-      const resp = await fetch('/healthcare/api/v1/benchmark/run', {
+      const resp = await apiFetch('/healthcare/api/v1/benchmark/run', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ task: task.id, text: task.text, models: MODELS }),
+        body: JSON.stringify({ task: task.id, text: task.text, models }),
       })
       const data = await resp.json()
       setResults(data.results || [])
@@ -82,7 +84,7 @@ export function Act03Benchmark({ onComplete }: Props) {
       </div>
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
         <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 4, background: 'var(--surface-2)', color: 'var(--text-dim)', fontWeight: 600, letterSpacing: '0.5px' }}>
-          powered by guidellm
+          live model comparison
         </span>
       </div>
 
@@ -102,7 +104,7 @@ export function Act03Benchmark({ onComplete }: Props) {
       </div>
 
       <div style={{ textAlign: 'center', marginBottom: 20 }}>
-        <button className="btn btn-primary" onClick={runBenchmark} disabled={running}
+        <button className="btn btn-primary" onClick={runBenchmark} disabled={running || models.length === 0}
           style={{ minWidth: 200 }}>
           {running ? 'Running benchmark...' : `Run ${TASKS[selectedTask].label} Benchmark →`}
         </button>
@@ -157,7 +159,7 @@ export function Act03Benchmark({ onComplete }: Props) {
           {results.filter(r => !r.error).length >= 2 && (
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5 }}
               style={{ marginTop: 16, padding: 12, borderRadius: 8, background: 'var(--surface-2)', fontSize: 13, color: 'var(--rh-green)', fontWeight: 600, textAlign: 'center' }}>
-              {getInsight(TASKS[selectedTask].id, results)}
+              {getInsight(results)}
             </motion.div>
           )}
 

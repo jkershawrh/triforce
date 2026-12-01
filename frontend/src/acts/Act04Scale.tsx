@@ -1,3 +1,4 @@
+import { apiFetch } from '../api'
 import { useState, useRef, useCallback } from 'react'
 import { motion } from 'motion/react'
 
@@ -46,7 +47,7 @@ export function Act04Scale({ onComplete }: Props) {
     const startAll = performance.now()
     const promises = Array.from({ length: count }, (_, i) => {
       const text = SAMPLE_TEXTS[i % SAMPLE_TEXTS.length]
-      return fetch('/healthcare/api/v1/pipeline', {
+      return apiFetch('/healthcare/api/v1/pipeline', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text, skip_cache: true }),

@@ -57,6 +57,17 @@ func TestSendTaskError(t *testing.T) {
 	}
 }
 
+func TestFailedAgentTaskIsNotSuccess(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(JsonRpcResponse{Jsonrpc: "2.0", Result: &TaskResult{Status: TaskStatus{State: "failed"}}})
+	}))
+	defer srv.Close()
+	_, _, err := NewClient().SendTask(srv.URL, "failed", "test")
+	if err == nil {
+		t.Fatal("failed agent task was reported as a success")
+	}
+}
+
 func TestGetText(t *testing.T) {
 	result := &TaskResult{
 		Artifacts: []Artifact{

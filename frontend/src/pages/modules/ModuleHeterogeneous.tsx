@@ -1,3 +1,4 @@
+import { apiFetch } from '../../api'
 import { useState } from 'react'
 import { motion } from 'motion/react'
 import { ModuleLayout, StepCard, CpuGpuBadge } from '../../components/ModuleLayout'
@@ -32,7 +33,7 @@ export default function ModuleHeterogeneous() {
 
   const classifyText = async (text: string) => {
     try {
-      const resp = await fetch('/router/classify', {
+      const resp = await apiFetch('/router/classify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text }),

@@ -30,6 +30,7 @@ class HealthcareKafkaPipeline:
         self.consumer = None
         self.producer = None
         self._running = False
+        self._stopping = False
 
     async def start(self):
         self.consumer = AIOKafkaConsumer(
@@ -49,22 +50,34 @@ class HealthcareKafkaPipeline:
         logger.info("Healthcare Kafka pipeline started")
 
     async def stop(self):
+        self._stopping = True
         self._running = False
+        await self._disconnect()
+        logger.info("Healthcare Kafka pipeline stopped")
+
+    async def _disconnect(self):
         if self.consumer:
             await self.consumer.stop()
         if self.producer:
             await self.producer.stop()
-        logger.info("Healthcare Kafka pipeline stopped")
 
     async def run(self):
-        await self.start()
-        try:
-            async for msg in self.consumer:
-                if not self._running:
-                    break
-                await self._process_record(msg.value)
-        finally:
-            await self.stop()
+        while not self._stopping:
+            try:
+                await self.start()
+                async for msg in self.consumer:
+                    if self._stopping:
+                        break
+                    await self._process_record(msg.value)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.warning("Kafka unavailable; reconnecting in 3 seconds: %s", type(exc).__name__)
+            finally:
+                self._running = False
+                await self._disconnect()
+            if not self._stopping:
+                await asyncio.sleep(3)
 
     async def _process_record(self, record: dict):
         patient_id = record.get("patient_id", str(uuid.uuid4()))

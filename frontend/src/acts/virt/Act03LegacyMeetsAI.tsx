@@ -1,3 +1,4 @@
+import { apiFetch } from '../../api'
 import { useState } from 'react'
 import { motion } from 'motion/react'
 import { useDemoMetrics } from '../../stores/demoStore'
@@ -13,7 +14,7 @@ export function Act03LegacyMeetsAI({ onComplete }: Props) {
   const makeCall = async () => {
     setLoading(true)
     try {
-      const resp = await fetch('/healthcare/api/v1/classify', {
+      const resp = await apiFetch('/healthcare/api/v1/classify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: 'DISCHARGE SUMMARY: 72-year-old male with Type 2 Diabetes on Metformin.' }),

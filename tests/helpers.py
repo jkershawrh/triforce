@@ -5,7 +5,7 @@ import os
 import subprocess
 
 NAMESPACE = "triforce"
-KUBECONFIG = os.environ.get("KUBECONFIG", os.path.expanduser("~/.kube/config-oberon"))
+KUBECONFIG = os.environ.get("KUBECONFIG", os.path.expanduser("~/.kube/config"))
 
 
 def oc(*args, namespace=None):

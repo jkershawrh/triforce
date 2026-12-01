@@ -10,6 +10,23 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def successful_model(monkeypatch):
+    # Unit tests exercise a successful model independently of MAAS credentials.
+    import graph
+    async def invoke(messages):
+        prompt = messages[0].content
+        if 'Extract medical entities' in prompt:
+            return MagicMock(content='[{"text":"Metformin","type":"medication"}]')
+        if 'Classify this' in prompt:
+            return MagicMock(content='discharge_summary')
+        return MagicMock(content='Patient was treated and discharged in stable condition.')
+    model = MagicMock()
+    model.ainvoke = AsyncMock(side_effect=invoke)
+    monkeypatch.setattr(graph, '_get_llm', lambda *args, **kwargs: model)
+    monkeypatch.setattr(graph, '_resolve_api_base', lambda model, text='': ('http://test', model, 'cpu'))
+
+
 class TestGraphCompilation:
     """The StateGraph must compile without errors."""
 

@@ -1,25 +1,14 @@
-FROM registry.access.redhat.com/ubi9/python-311:1
+FROM --platform=linux/amd64 registry.access.redhat.com/ubi9/python-311:1
 
 WORKDIR /app
 
 COPY requirements.txt .
+# GuideLLM needs torch for tokenizers, but this agent never runs CUDA inference.
+# Install the CPU wheel first so pip cannot pull gigabytes of NVIDIA runtimes.
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.7.1+cpu
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY config.py .
-COPY llm_client.py .
-COPY guidellm_runner.py .
-COPY models.py .
-COPY agent.py .
-COPY db.py .
-COPY attestation.py .
-COPY graph.py .
-COPY mcp_tools.py .
-COPY drug_data.py .
-COPY kafka_consumer.py .
-COPY adaptive_cache.py .
-COPY benchmark.py .
-COPY speculative.py .
-COPY fusion.py .
+COPY *.py ./
 
 USER 1001
 EXPOSE 8081

@@ -24,7 +24,7 @@ test-infra: ## Stage 1: Verify containers build and services start with health c
 
 test-unit: ## Stage 2: Per-service unit tests
 	cd services/healthcare-agent && python3 -m pytest tests/ -v --tb=short
-	cd services/finserv-agent && ./mvnw test -q 2>/dev/null || mvn test -q
+	cd services/finserv-agent && mvn test -q
 	cd services/orchestrator && go test ./... -v
 
 test-contracts-compliance: ## Stage 3: Verify responses match contract schemas

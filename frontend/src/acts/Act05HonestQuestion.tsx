@@ -1,3 +1,4 @@
+import { apiFetch } from '../api'
 import { useState, useEffect } from 'react'
 import { motion } from 'motion/react'
 import { useDemoMetrics } from '../stores/demoStore'
@@ -28,7 +29,7 @@ export function Act05HonestQuestion({ onComplete }: Props) {
 
     if (!pipeline) {
       fetches.push(
-        fetch('/healthcare/api/v1/pipeline', {
+        apiFetch('/healthcare/api/v1/pipeline', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ text: SAMPLE_TEXT, skip_cache: true }),
@@ -53,7 +54,7 @@ export function Act05HonestQuestion({ onComplete }: Props) {
 
     for (const task of ['classification', 'ner', 'summarization'] as const) {
       fetches.push(
-        fetch('/healthcare/api/v1/benchmark/run', {
+        apiFetch('/healthcare/api/v1/benchmark/run', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ task, text: SAMPLE_TEXT, models: ['granite-3-2-8b-instruct'] }),

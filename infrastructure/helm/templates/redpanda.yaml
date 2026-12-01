@@ -8,6 +8,8 @@ metadata:
     app: redpanda
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: redpanda
@@ -47,6 +49,25 @@ spec:
           ports:
             - containerPort: 9092
               name: kafka
+          lifecycle:
+            postStart:
+              exec:
+                command:
+                  - /bin/bash
+                  - -ec
+                  - |
+                    for attempt in {1..60}; do
+                      rpk cluster info -X brokers=localhost:9092 >/dev/null 2>&1 && break
+                      sleep 2
+                    done
+                    for topic in healthcare.patients.synthetic healthcare.analysis.results healthcare.alerts finserv.transactions.synthetic finserv.fraud.scores finserv.compliance.decisions finserv.alerts orchestrator.workflows orchestrator.synthetic.trigger; do
+                      for attempt in {1..30}; do
+                        rpk topic describe "$topic" -X brokers=localhost:9092 >/dev/null 2>&1 && break
+                        rpk topic create "$topic" -p 3 -r 1 -X brokers=localhost:9092 || true
+                        sleep 2
+                      done
+                      rpk topic describe "$topic" -X brokers=localhost:9092 >/dev/null
+                    done
           volumeMounts:
             - name: data
               mountPath: /var/lib/redpanda/data
@@ -59,7 +80,21 @@ spec:
             periodSeconds: 10
       volumes:
         - name: data
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: redpanda-data
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: redpanda-data
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: {{ .Values.kafka.storage | default "10Gi" }}
 ---
 apiVersion: v1
 kind: Service
@@ -69,6 +104,9 @@ metadata:
 spec:
   selector:
     app: redpanda
+  # Kafka metadata advertises this Service during topic initialization, before
+  # the postStart hook can complete and the pod becomes Ready.
+  publishNotReadyAddresses: true
   ports:
     - port: 9092
       targetPort: 9092

@@ -1,4 +1,5 @@
-import { useState, useMemo } from 'react'
+import { apiFetch } from './api'
+import { useState, useMemo, useEffect } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
 import { Act00Story } from './acts/Act00Story'
 import { Act01Architecture } from './acts/Act01Architecture'
@@ -150,10 +151,21 @@ export default function App() {
   const [currentAct, setCurrentAct] = useState(() => {
     const params = new URLSearchParams(window.location.search)
     const act = params.get('act')
-    return act ? parseInt(act, 10) : 0
+    const index = Number(act)
+    return Number.isInteger(index) && index >= 0 && index < acts.length ? index : 0
   })
   const [showFooter, setShowFooter] = useState(false)
 
+  const [health, setHealth] = useState('checking')
+  const [capabilities, setCapabilities] = useState<{secure: boolean; virt: boolean} | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    const check = () => apiFetch('/healthcare/ready').then(() => { if (!cancelled) setHealth('healthy') }).catch(() => { if (!cancelled) setHealth('unavailable') })
+    void check()
+    apiFetch('/healthcare/api/v1/capabilities').then(r => r.json()).then(data => { if (!cancelled) setCapabilities(data) }).catch(() => { if (!cancelled) setCapabilities(null) })
+    const timer = setInterval(check, 30000)
+    return () => { cancelled = true; clearInterval(timer) }
+  }, [])
   const totalActs = acts.length
 
   const goToAct = (i: number) => {
@@ -174,6 +186,11 @@ export default function App() {
     }
   }
 
+  if (variant !== 'base' && (variant !== 'secure' && variant !== 'virt' || !capabilities?.[variant])) {
+    return <main className="page-container"><h2>{variant === 'secure' ? 'Confidential AI' : 'VMs + AI'} unavailable on this deployment</h2>
+      <p>{capabilities ? 'This cluster does not have the required runtime and workloads enabled. Hardware protection and VM execution have not been demonstrated here.' : 'Deployment capabilities could not yet be verified.'}</p>
+      <a href="/">Open the live AI inference demo</a></main>
+  }
   if (!started) {
     return (
       <div
@@ -255,7 +272,7 @@ export default function App() {
           <span className="progress-label" style={{ cursor: 'pointer' }} onClick={() => { setCurrentAct(0); setShowFooter(false); setStarted(false); window.history.replaceState(null, '', '/'); window.scrollTo({ top: 0 }) }}>
             {showFooter ? 'complete' : `${acts[currentAct].label} / ${acts[totalActs - 1].label}`}
           </span>
-          <div className="health-dot alive" />
+          <span role="status" title="Live backend dependency check">Backend: {health}</span>
         </div>
       </div>
 

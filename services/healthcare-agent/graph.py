@@ -8,6 +8,7 @@ MCP tools provide FHIR data, drug interaction checking, and clinical code search
 """
 
 import json
+import asyncio
 import os
 import time
 from typing import Optional
@@ -28,6 +29,10 @@ HETEROGENEOUS_ROUTING = os.environ.get("HETEROGENEOUS_ROUTING", "").lower() == "
 SEMANTIC_ROUTER_URL = os.environ.get("SEMANTIC_ROUTER_URL", "http://semantic-router:8094")
 
 
+class InferenceError(RuntimeError):
+    """An upstream inference failed; never present it as a completed analysis."""
+
+
 def set_api_key(key: str):
     """Set the API key dynamically (used by attestation module)."""
     global LITELLM_API_KEY
@@ -44,6 +49,9 @@ class HealthcareState(TypedDict):
     summary: Optional[str]
     inference_log: list
     skip_cache: bool
+    classify_model: Optional[str]
+    ner_model: Optional[str]
+    summarize_model: Optional[str]
 
 
 def _resolve_api_base(model: str, text: str = "") -> tuple:
@@ -66,15 +74,28 @@ def _resolve_api_base(model: str, text: str = "") -> tuple:
     return LITELLM_API_BASE, model, "cpu"
 
 
-def _get_llm(model: str = None, max_tokens: int = 1024, text: str = "") -> ChatOpenAI:
-    api_base, resolved_model, hardware = _resolve_api_base(model or CLASSIFY_MODEL, text)
+def _get_llm(model: str = None, max_tokens: int = 1024, text: str = "", route=None) -> ChatOpenAI:
+    api_base, resolved_model, hardware = route or _resolve_api_base(model or CLASSIFY_MODEL, text)
     return ChatOpenAI(
         model=resolved_model,
         base_url=f"{api_base}/v1",
         api_key=(GPU_API_KEY if hardware == "gpu" else LITELLM_API_KEY) or "no-key",
         temperature=0.1,
         max_tokens=max_tokens,
+        timeout=60,
+        max_retries=0,
     )
+
+
+async def _route_model(state, field, default):
+    requested = state.get(field)
+    if requested:
+        # Explicit comparison/override requests must use exactly the chosen model.
+        gpu_models = set(os.environ.get("BENCHMARK_GPU_MODELS", "granite-3-2-8b-instruct,qwen3-14b,gpt-oss-20b,gpt-oss-120b").split(','))
+        if requested in gpu_models and GPU_API_BASE:
+            return GPU_API_BASE, requested, "gpu"
+        return LITELLM_API_BASE, requested, "cpu"
+    return await asyncio.to_thread(_resolve_api_base, default, state["text"])
 
 
 async def classify_node(state: HealthcareState) -> dict:
@@ -84,7 +105,7 @@ async def classify_node(state: HealthcareState) -> dict:
     text = state["text"]
 
     start = time.monotonic()
-    cached = None if state.get("skip_cache") else adaptive_cache.lookup(text)
+    cached = None if state.get("skip_cache") or state.get("classify_model") else adaptive_cache.lookup(text)
     if cached:
         latency_ms = int((time.monotonic() - start) * 1000)
         classification = cached["classification"]
@@ -107,8 +128,10 @@ async def classify_node(state: HealthcareState) -> dict:
         f"Document:\n{text[:5000]}"
     )
 
-    _, resolved_model, hardware = _resolve_api_base(CLASSIFY_MODEL, text)
-    llm = _get_llm(CLASSIFY_MODEL, max_tokens=64, text=text)
+    model = state.get("classify_model") or CLASSIFY_MODEL
+    route = await _route_model(state, "classify_model", CLASSIFY_MODEL)
+    _, resolved_model, hardware = route
+    llm = _get_llm(model, max_tokens=64, text=text, route=route)
     start = time.monotonic()
     try:
         response = await llm.ainvoke([HumanMessage(content=prompt)])
@@ -121,11 +144,10 @@ async def classify_node(state: HealthcareState) -> dict:
         ]
         if classification not in valid:
             classification = "unknown"
-    except Exception:
-        classification = "unknown"
-        latency_ms = 0
+    except Exception as exc:
+        raise InferenceError("Document classification failed") from exc
 
-    if classification != "unknown":
+    if classification != "unknown" and not state.get("classify_model"):
         await adaptive_cache.store(text, classification)
 
     log_entry = {
@@ -184,8 +206,10 @@ async def extract_entities_node(state: HealthcareState) -> dict:
         "Output: "
     )
 
-    _, resolved_model, hardware = _resolve_api_base(NER_MODEL, text)
-    llm = _get_llm(NER_MODEL, text=text)
+    model = state.get("ner_model") or NER_MODEL
+    route = await _route_model(state, "ner_model", NER_MODEL)
+    _, resolved_model, hardware = route
+    llm = _get_llm(model, text=text, route=route)
     start = time.monotonic()
     try:
         response = await llm.ainvoke([HumanMessage(content=prompt)])
@@ -206,9 +230,8 @@ async def extract_entities_node(state: HealthcareState) -> dict:
                         "start": e.get("start", 0),
                         "end": e.get("end", len(etext)),
                     })
-    except Exception:
-        entities = []
-        latency_ms = 0
+    except Exception as exc:
+        raise InferenceError("Medical entity extraction failed") from exc
 
     log_entry = {"node": "extract_entities", "model": resolved_model, "latency_ms": latency_ms, "accelerator": hardware}
 
@@ -237,9 +260,8 @@ async def check_interactions_node(state: HealthcareState) -> dict:
         latency_ms = int((time.monotonic() - start) * 1000)
         data = json.loads(result) if isinstance(result, str) else result
         interactions = data.get("interactions", [])
-    except Exception:
-        interactions = []
-        latency_ms = 0
+    except Exception as exc:
+        raise InferenceError("Drug interaction lookup failed") from exc
 
     log_entry = {"node": "check_interactions", "model": "mcp-tool", "tool": "drug_interaction_check", "latency_ms": latency_ms}
 
@@ -274,16 +296,19 @@ async def summarize_node(state: HealthcareState) -> dict:
         f"Summarize this patient record concisely:\n{text[:8000]}"
     )
 
-    _, resolved_model, hardware = _resolve_api_base(SUMMARIZE_MODEL, text)
-    llm = _get_llm(SUMMARIZE_MODEL, text=text)
+    model = state.get("summarize_model") or SUMMARIZE_MODEL
+    route = await _route_model(state, "summarize_model", SUMMARIZE_MODEL)
+    _, resolved_model, hardware = route
+    llm = _get_llm(model, text=text, route=route)
     start = time.monotonic()
     try:
         response = await llm.ainvoke([HumanMessage(content=prompt)])
         latency_ms = int((time.monotonic() - start) * 1000)
         summary = response.content.strip()
-    except Exception:
-        summary = "Summary unavailable."
-        latency_ms = 0
+        if not summary:
+            raise ValueError("Empty summary")
+    except Exception as exc:
+        raise InferenceError("Clinical summarization failed") from exc
 
     log_entry = {"node": "summarize", "model": resolved_model, "latency_ms": latency_ms, "accelerator": hardware}
 

@@ -1,6 +1,7 @@
 """Shared async LLM client for MAAS/LiteLLM inference."""
 
 import time
+import os
 
 import httpx
 
@@ -18,7 +19,8 @@ async def call_llm(model, prompt, max_tokens=300, api_base=None, api_key=None,
     base = api_base or config.LITELLM_API_BASE
     key = api_key or config.LITELLM_API_KEY
 
-    if "cpu" not in model and config.GPU_API_BASE:
+    gpu_models = set(os.environ.get("BENCHMARK_GPU_MODELS", "granite-3-2-8b-instruct,qwen3-14b,gpt-oss-20b,gpt-oss-120b").split(','))
+    if api_base is None and model in gpu_models and config.GPU_API_BASE:
         base = config.GPU_API_BASE
         key = config.GPU_API_KEY or key
 
@@ -42,7 +44,7 @@ async def call_llm(model, prompt, max_tokens=300, api_base=None, api_key=None,
         return {
             "model": model,
             "latency_ms": int((time.monotonic() - start) * 1000),
-            "error": str(e),
+            "error": f"Inference unavailable ({getattr(getattr(e, 'response', None), 'status_code', type(e).__name__)})",
         }
 
     usage = data.get("usage", {})

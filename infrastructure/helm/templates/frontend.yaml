@@ -13,6 +13,8 @@ spec:
       app: frontend
   template:
     metadata:
+      annotations:
+        checksum/proxy: {{ include (print $.Template.BasePath "/frontend-proxy.yaml") . | sha256sum }}
       labels:
         app: frontend
     spec:
@@ -23,6 +25,11 @@ spec:
           ports:
             - containerPort: 8080
               name: http
+          volumeMounts:
+            - name: proxy-config
+              mountPath: /opt/app-root/etc/nginx.default.d/triforce.conf
+              subPath: triforce.conf
+              readOnly: true
           resources:
             requests:
               cpu: 50m
@@ -42,6 +49,10 @@ spec:
               port: 8080
             initialDelaySeconds: 5
             periodSeconds: 30
+      volumes:
+        - name: proxy-config
+          secret:
+            secretName: frontend-proxy-config
 ---
 apiVersion: v1
 kind: Service

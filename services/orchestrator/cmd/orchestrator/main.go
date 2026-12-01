@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/triforce/orchestrator/internal/a2a"
 	"github.com/triforce/orchestrator/internal/health"
@@ -38,6 +39,16 @@ func main() {
 			log.Printf("Discovered agent: %s at %s", agent.Name, agent.URL)
 		}
 	}
+	// Recover from agents being unavailable during startup or rolling updates.
+	go func() {
+		for range time.NewTicker(30 * time.Second).C {
+			for _, url := range []string{healthcareURL, finservURL} {
+				if url != "" {
+					_, _ = a2aClient.Discover(url)
+				}
+			}
+		}
+	}()
 
 	mux := http.NewServeMux()
 

@@ -6,6 +6,16 @@ from fastapi.testclient import TestClient
 from agent import app
 
 
+@pytest.fixture(autouse=True)
+def inference_result(monkeypatch):
+    from unittest.mock import AsyncMock
+    import agent
+    monkeypatch.setattr(agent, "run_graph", AsyncMock(return_value={
+        "classification": "discharge_summary", "entities": [],
+        "summary": "Patient discharged in stable condition.", "inference_log": [],
+    }))
+
+
 @pytest.fixture
 def client():
     return TestClient(app)

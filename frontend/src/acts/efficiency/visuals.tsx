@@ -1,3 +1,4 @@
+import { apiFetch } from '../../api'
 import { useState } from 'react'
 import { motion } from 'motion/react'
 import { useDemoMetrics } from '../../stores/demoStore'
@@ -341,7 +342,7 @@ export function ModelOptVisual() {
   const runCompare = async () => {
     setComparing(true)
     try {
-      const resp = await fetch('/healthcare/api/v1/pipeline/compare', {
+      const resp = await apiFetch('/healthcare/api/v1/pipeline/compare', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -450,7 +451,7 @@ export function AdaptiveVisual() {
   const fetchStats = async () => {
     setLoading(true)
     try {
-      const resp = await fetch('/healthcare/api/v1/adaptive/stats')
+      const resp = await apiFetch('/healthcare/api/v1/adaptive/stats')
       setStats(await resp.json())
     } catch {
       setStats({ error: 'Adaptive classification endpoint not available' })
@@ -610,7 +611,7 @@ export function FusionVisual() {
   const fetchStats = async () => {
     setLoading(true)
     try {
-      const resp = await fetch('/healthcare/api/v1/fusion', {
+      const resp = await apiFetch('/healthcare/api/v1/fusion', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ task: 'compliance', prompt: 'Is a pattern of $9,500 transfers to Cayman Islands AML structuring?' }),

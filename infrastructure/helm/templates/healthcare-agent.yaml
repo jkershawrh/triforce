@@ -15,6 +15,8 @@ spec:
       app: healthcare-agent
   template:
     metadata:
+      annotations:
+        checksum/secrets: {{ include (print $.Template.BasePath "/secrets.yaml") . | sha256sum }}
       labels:
         app: healthcare-agent
         kagenti.io/type: agent
@@ -31,6 +33,14 @@ spec:
             - containerPort: 8081
               name: http
           env:
+            - name: SERVICE_URL
+              value: http://healthcare-agent.{{ .Release.Namespace }}.svc.cluster.local:8081
+            - name: CONFIDENTIAL_ENABLED
+              value: {{ .Values.confidential.enabled | quote }}
+            - name: VIRTUALIZATION_ENABLED
+              value: {{ .Values.virtualization.enabled | quote }}
+            - name: TRIFORCE_VERSION
+              value: {{ .Values.global | default dict | dig "releaseVersion" .Chart.AppVersion | quote }}
             - name: LITELLM_API_BASE
               valueFrom:
                 secretKeyRef:
@@ -79,7 +89,10 @@ spec:
             - name: GPU_API_BASE
               value: {{ .Values.modules.heterogeneous.gpuApiBase | quote }}
             - name: GPU_API_KEY
-              value: {{ .Values.modules.heterogeneous.gpuApiKey | quote }}
+              valueFrom:
+                secretKeyRef:
+                  name: triforce-secrets
+                  key: gpu-api-key
             - name: SEMANTIC_ROUTER_URL
               value: "http://semantic-router.{{ .Release.Namespace }}.svc.cluster.local:8094"
             - name: GPU_COMPLEX_MODEL
@@ -111,16 +124,18 @@ spec:
             {{- toYaml .Values.healthcareAgent.resources | nindent 12 }}
           readinessProbe:
             httpGet:
-              path: /health
+              path: /ready
               port: 8081
             initialDelaySeconds: 10
             periodSeconds: 10
+            timeoutSeconds: 10
           livenessProbe:
             httpGet:
               path: /health
               port: 8081
             initialDelaySeconds: 15
             periodSeconds: 30
+            timeoutSeconds: 5
 ---
 apiVersion: v1
 kind: ServiceAccount

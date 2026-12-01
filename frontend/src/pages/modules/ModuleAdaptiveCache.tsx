@@ -1,3 +1,4 @@
+import { apiFetch } from '../../api'
 import { useState } from 'react'
 import { motion } from 'motion/react'
 import { ModuleLayout, StepCard } from '../../components/ModuleLayout'
@@ -30,7 +31,7 @@ export default function ModuleAdaptiveCache() {
 
   const fetchStats = async () => {
     try {
-      const resp = await fetch('/healthcare/api/v1/adaptive/stats')
+      const resp = await apiFetch('/healthcare/api/v1/adaptive/stats')
       setStats(await resp.json())
     } catch {
       setStats(null)
@@ -40,7 +41,7 @@ export default function ModuleAdaptiveCache() {
   const resetCache = async () => {
     setResetting(true)
     try {
-      await fetch('/healthcare/api/v1/adaptive/reset', { method: 'POST' })
+      await apiFetch('/healthcare/api/v1/adaptive/reset', { method: 'POST' })
       setRuns([])
       await fetchStats()
     } catch { /* ignore */ }
@@ -50,7 +51,7 @@ export default function ModuleAdaptiveCache() {
   const runPipeline = async () => {
     setRunning(true)
     try {
-      const resp = await fetch('/healthcare/api/v1/pipeline', {
+      const resp = await apiFetch('/healthcare/api/v1/pipeline', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: SAMPLE_TEXT }),
@@ -74,7 +75,7 @@ export default function ModuleAdaptiveCache() {
     setRunning(true)
     for (let i = 0; i < count; i++) {
       try {
-        const resp = await fetch('/healthcare/api/v1/pipeline', {
+        const resp = await apiFetch('/healthcare/api/v1/pipeline', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ text: SAMPLE_TEXT }),
